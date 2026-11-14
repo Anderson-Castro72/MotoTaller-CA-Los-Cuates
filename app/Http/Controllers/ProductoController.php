@@ -53,7 +53,7 @@ public function create()
     public function store(Request $request)
     {
         $esServicio = $request->input('es_servicio') == '1';
-        $reglas_stock = $esServicio ? 'nullable|integer|min:0' : 'required|integer|min:1';
+        $reglas_stock = $esServicio ? 'nullable|integer|min:0' : 'required|integer|min:0';
 
         $request->validate([
             'codigo' => 'nullable|string|unique:productos,codigo', 
@@ -78,7 +78,7 @@ public function create()
 public function update(Request $request, $id)
     {
         $esServicio = $request->input('es_servicio') == '1';
-        $reglas_stock = $esServicio ? 'nullable|integer|min:0' : 'required|integer|min:1';
+        $reglas_stock = $esServicio ? 'nullable|integer|min:0' : 'required|integer|min:0';
 
         $request->validate([
             // La magia está aquí: ignoramos el ID actual para que no dé error de duplicado consigo mismo
