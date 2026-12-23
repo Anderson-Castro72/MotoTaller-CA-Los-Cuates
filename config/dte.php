@@ -57,4 +57,31 @@ return [
         'otro' => '99',
         'otros' => '99',
     ],
+
+        // Servicio local svfe-api-firmador (Spring Boot / JDK 17)
+    'firmador' => [
+        // Se normaliza la barra final en DteSignerService porque algunas versiones redirigen sin ella
+        'url' => env('DTE_FIRMADOR_URL', 'http://127.0.0.1:8113/firmardocumento/'),
+        'password_pri' => env('DTE_FIRMADOR_PASSWORD_PRI', ''),
+        'activo' => (bool) env('DTE_FIRMADOR_ACTIVO', true),
+        'connect_timeout' => (int) env('DTE_FIRMADOR_CONNECT_TIMEOUT', 5),
+        'timeout' => (int) env('DTE_FIRMADOR_TIMEOUT', 15),
+    ],
+    
+    // API de Facturación Electrónica del Ministerio de Hacienda
+    'mh' => [
+        'urls' => [
+            '00' => env('DTE_MH_URL_PRUEBAS', 'https://apitest.dtes.mh.gob.sv'),
+            '01' => env('DTE_MH_URL_PRODUCCION', 'https://api.dtes.mh.gob.sv'),
+        ],
+        // Credenciales de API MH (se completan cuando el contador habilite pruebas/producción)
+        'user' => env('DTE_MH_USER', ''), // Normalmente el NIT sin guiones
+        'pwd' => env('DTE_MH_PWD', ''),
+        'connect_timeout' => (int) env('DTE_MH_CONNECT_TIMEOUT', 5),
+        'timeout' => (int) env('DTE_MH_TIMEOUT', 20),
+        // Respaldo si el token no trae claim "exp" decodificable (23 horas)
+        'token_ttl_segundos' => (int) env('DTE_MH_TOKEN_TTL', 82800),
+        'token_cache_prefix' => 'dte_mh_token_',
+    ],
+
 ];

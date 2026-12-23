@@ -1,28 +1,33 @@
 <?php
 
-$ambiente = trim((string) env('MH_AMBIENTE', '00'));
+declare(strict_types=1);
 
-$urlBase = $ambiente === '01'
-    ? rtrim((string) env('MH_URL_PRODUCCION', 'https://api.dtes.mh.gob.sv'), '/')
-    : rtrim((string) env('MH_URL_PRUEBAS', 'https://apitest.dtes.mh.gob.sv'), '/');
+$ambiente = str_pad(trim((string) env('MH_AMBIENTE', '00')), 2, '0', STR_PAD_LEFT);
 
-$codEstableRaw        = trim((string) env('MH_COD_ESTABLE', ''));
-$codPuntoVentaRaw     = trim((string) env('MH_COD_PUNTO_VENTA', ''));
-$codEstableMhRaw      = trim((string) env('MH_COD_ESTABLE_MH', ''));
-$codPuntoVentaMhRaw   = trim((string) env('MH_COD_PUNTO_VENTA_MH', ''));
-$nombreComercialRaw   = trim((string) env('MH_EMISOR_NOMBRE_COMERCIAL', ''));
+$urlPruebas = rtrim((string) env('MH_URL_PRUEBAS', 'https://apitest.dtes.mh.gob.sv'), '/');
+$urlProduccion = rtrim((string) env('MH_URL_PRODUCCION', 'https://api.dtes.mh.gob.sv'), '/');
+$urlBase = $ambiente === '01' ? $urlProduccion : $urlPruebas;
+
+$firmadorUrl = rtrim(trim((string) env('MH_FIRMADOR_URL', 'http://127.0.0.1:8113/firmardocumento/')), '/') . '/';
+
+$codEstableRaw      = trim((string) env('MH_COD_ESTABLE', ''));
+$codPuntoVentaRaw   = trim((string) env('MH_COD_PUNTO_VENTA', ''));
+$codEstableMhRaw    = trim((string) env('MH_COD_ESTABLE_MH', ''));
+$codPuntoVentaMhRaw = trim((string) env('MH_COD_PUNTO_VENTA_MH', ''));
+$nombreComercialRaw = trim((string) env('MH_EMISOR_NOMBRE_COMERCIAL', ''));
 
 return [
     /*
     |--------------------------------------------------------------------------
-    | Modo de operación y ambiente MH
+    | Modo de operación, ambiente y zona horaria
     |--------------------------------------------------------------------------
     | ambiente: '00' = Pruebas, '01' = Producción
     | modo_simulado: true solo permitido fuera de producción y con ambiente '00'
     */
     'ambiente'      => $ambiente,
     'modo_simulado' => filter_var(env('MH_MODO_SIMULADO', true), FILTER_VALIDATE_BOOLEAN),
-    'timeout'       => (int) env('MH_TIMEOUT', 15),
+    'timezone'      => trim((string) env('MH_TIMEZONE', 'America/El_Salvador')),
+    'timeout'       => (int) env('MH_TIMEOUT', 20),
 
     'tipo_modelo_default'    => 1, // 1 = Modelo Facturación Previo
     'tipo_operacion_default' => 1, // 1 = Transmisión Normal
@@ -30,18 +35,63 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Endpoints API Hacienda y Firmador local
+    | Parámetros fiscales y mapeo de pagos POS -> CAT-017
+    |--------------------------------------------------------------------------
+    */
+    'iva_tasa'           => 0.13,
+    'uni_medida_default' => 59, // CAT-014: Unidad
+
+    'map_metodos_pago' => [
+        'efectivo'        => '01',
+        'cash'            => '01',
+        'debito'          => '02',
+        'tarjeta debito'  => '02',
+        'tarjeta_debito'  => '02',
+        'tarjeta'         => '03',
+        'credito'         => '03',
+        'tarjeta credito' => '03',
+        'tarjeta_credito' => '03',
+        'cheque'          => '04',
+        'transferencia'   => '05',
+        'deposito'        => '05',
+        'transfer365'     => '05',
+        'otro'            => '99',
+        'otros'           => '99',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Endpoints API Hacienda y Firmador local (incluye bloques estructurados)
     |--------------------------------------------------------------------------
     */
     'url_base'     => $urlBase,
-    'firmador_url' => trim((string) env('MH_FIRMADOR_URL', 'http://127.0.0.1:8113/firmardocumento/')),
+    'firmador_url' => $firmadorUrl,
 
     'rutas' => [
-        'auth'          => '/seguridad/auth',
-        'recepcion_dte' => '/fesv/recepciondte',
-        'consulta_dte'  => '/fesv/consultadte',
-        'invalidacion'  => '/fesv/anulardte',
-        'contingencia'  => '/fesv/contingencia',
+        'auth'          => trim((string) env('MH_RUTA_AUTH', '/seguridad/auth')),
+        'recepcion_dte' => trim((string) env('MH_RUTA_RECEPCION_DTE', '/fesv/recepciondte')),
+        // Verificar contra Swagger/documentación oficial de MH al habilitar ambiente 00
+        'consulta_dte'  => trim((string) env('MH_RUTA_CONSULTA_DTE', '/fesv/consultadte')),
+        'invalidacion'  => trim((string) env('MH_RUTA_INVALIDACION', '/fesv/anulardte')),
+        'contingencia'  => trim((string) env('MH_RUTA_CONTINGENCIA', '/fesv/contingencia')),
+    ],
+
+    'firmador' => [
+        'url'             => $firmadorUrl,
+        'activo'          => filter_var(env('MH_FIRMADOR_ACTIVO', true), FILTER_VALIDATE_BOOLEAN),
+        'connect_timeout' => (int) env('MH_FIRMADOR_CONNECT_TIMEOUT', 5),
+        'timeout'         => (int) env('MH_FIRMADOR_TIMEOUT', 15),
+    ],
+
+    'mh' => [
+        'urls' => [
+            '00' => $urlPruebas,
+            '01' => $urlProduccion,
+        ],
+        'connect_timeout'    => (int) env('MH_CONNECT_TIMEOUT', 5),
+        'timeout'            => (int) env('MH_TIMEOUT', 20),
+        'token_ttl_segundos' => (int) env('MH_TOKEN_TTL', 82800), // Respaldo 23h si el JWT no trae exp
+        'token_cache_prefix' => 'dte_mh_token_',
     ],
 
     /*
@@ -87,7 +137,7 @@ return [
         'cod_estable_mh'       => $codEstableMhRaw !== '' ? $codEstableMhRaw : null,
         'cod_punto_venta_mh'   => $codPuntoVentaMhRaw !== '' ? $codPuntoVentaMhRaw : null,
 
-        // Segmentos para numeroControl: DTE-XX-{estable_control}{punto_venta_control}-{correlativo 15}
+        // Segmentos para numeroControl: DTE-XX-{control_estable}{control_punto_venta}-{correlativo 15}
         'control_estable'      => trim((string) env('MH_CONTROL_ESTABLE', 'M001')),
         'control_punto_venta'  => trim((string) env('MH_CONTROL_PUNTO_VENTA', 'P001')),
     ],
@@ -112,32 +162,32 @@ return [
 
     'schemas' => [
         '01' => [
-            'version'             => 2,
-            'archivo'             => 'fe-f-v2.json',
-            'usa_codigos_emisor'  => true,
-            'usa_codigos_mh'      => false,
-            'usa_nombre_comercial'=> true,
+            'version'              => 2,
+            'archivo'              => 'fe-f-v2.json',
+            'usa_codigos_emisor'   => true,
+            'usa_codigos_mh'       => false,
+            'usa_nombre_comercial' => true,
         ],
         '03' => [
-            'version'             => 4,
-            'archivo'             => 'fe-ccf-v4.json',
-            'usa_codigos_emisor'  => true,
-            'usa_codigos_mh'      => false,
-            'usa_nombre_comercial'=> true,
+            'version'              => 4,
+            'archivo'              => 'fe-ccf-v4.json',
+            'usa_codigos_emisor'   => true,
+            'usa_codigos_mh'       => false,
+            'usa_nombre_comercial' => true,
         ],
         '05' => [
-            'version'             => 4,
-            'archivo'             => 'fe-nc-v4.json',
-            'usa_codigos_emisor'  => false,
-            'usa_codigos_mh'      => false,
-            'usa_nombre_comercial'=> true,
+            'version'              => 4,
+            'archivo'              => 'fe-nc-v4.json',
+            'usa_codigos_emisor'   => false,
+            'usa_codigos_mh'       => false,
+            'usa_nombre_comercial' => true,
         ],
         '14' => [
-            'version'             => 2,
-            'archivo'             => 'fe-fse-v2.json',
-            'usa_codigos_emisor'  => true,
-            'usa_codigos_mh'      => false,
-            'usa_nombre_comercial'=> false,
+            'version'              => 2,
+            'archivo'              => 'fe-fse-v2.json',
+            'usa_codigos_emisor'   => true,
+            'usa_codigos_mh'       => false,
+            'usa_nombre_comercial' => false,
         ],
         'invalidacion' => [
             'version'             => 3,
