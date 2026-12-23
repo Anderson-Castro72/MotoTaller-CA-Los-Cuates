@@ -18,7 +18,7 @@ class DteMhClient
     public function obtenerToken(?string $ambiente = null, bool $forzarRenovacion = false): string
     {
         $amb = $this->resolverAmbiente($ambiente);
-        $cacheKey = (string) config('dte.mh.token_cache_prefix', 'dte_mh_token_') . $amb;
+        $cacheKey = (string) config('hacienda.mh.token_cache_prefix', 'dte_mh_token_') . $amb;
 
         if ($forzarRenovacion) {
             Cache::forget($cacheKey);
@@ -29,18 +29,18 @@ class DteMhClient
             }
         }
 
-        $user = trim((string) config('dte.mh.user', ''));
-        $pwd = (string) config('dte.mh.pwd', '');
+        $user = trim((string) config('hacienda.credenciales.usuario_api', ''));
+        $pwd = (string) config('hacienda.credenciales.password_api', '');
 
         if ($user === '' || $pwd === '') {
-            throw new InvalidArgumentException('Faltan configurar DTE_MH_USER y/o DTE_MH_PWD en .env para autenticar con MH.');
+            throw new InvalidArgumentException('Faltan configurar MH_USUARIO_API y/o MH_PASSWORD_API en .env para autenticar con MH.');
         }
 
-        $url = $this->baseUrl($amb) . '/seguridad/auth';
+        $url = $this->baseUrl($amb) . '/' . ltrim((string) config('hacienda.rutas.auth', '/seguridad/auth'), '/');
 
         try {
-            $response = Http::connectTimeout((int) config('dte.mh.connect_timeout', 5))
-                ->timeout((int) config('dte.mh.timeout', 20))
+            $response = Http::connectTimeout((int) config('hacienda.mh.connect_timeout', 5))
+                ->timeout((int) config('hacienda.mh.timeout', 20))
                 ->asForm()
                 ->acceptJson()
                 ->post($url, [
@@ -107,7 +107,7 @@ class DteMhClient
     ): array {
         $amb = $this->resolverAmbiente($ambiente);
         $tipoNormalizado = str_pad(trim($tipoDte), 2, '0', STR_PAD_LEFT);
-        $url = $this->baseUrl($amb) . '/fesv/recepciondte';
+        $url = $this->baseUrl($amb) . '/' . ltrim((string) config('hacienda.rutas.recepcion_dte', '/fesv/recepciondte'), '/');
 
         $payload = [
             'ambiente' => $amb,
@@ -151,8 +151,8 @@ class DteMhClient
         ?string $ambiente = null
     ): array {
         $amb = $this->resolverAmbiente($ambiente);
-        $nitLimpio = preg_replace('/\D+/', '', (string) ($nitEmisor ?? config('dte.emisor.nit', ''))) ?? '';
-        $url = $this->baseUrl($amb) . '/fesv/recepcion/consultadte/';
+        $nitLimpio = preg_replace('/\D+/', '', (string) ($nitEmisor ?? config('hacienda.emisor.nit', ''))) ?? '';
+        $url = $this->baseUrl($amb) . '/' . ltrim((string) config('hacienda.rutas.consulta_dte', '/fesv/consultadte'), '/');
 
         $payload = [
             'nitEmisor' => $nitLimpio,
@@ -177,8 +177,8 @@ class DteMhClient
     private function postConToken(string $url, string $token, array $payload): \Illuminate\Http\Client\Response
     {
         try {
-            return Http::connectTimeout((int) config('dte.mh.connect_timeout', 5))
-                ->timeout((int) config('dte.mh.timeout', 20))
+            return Http::connectTimeout((int) config('hacienda.mh.connect_timeout', 5))
+                ->timeout((int) config('hacienda.mh.timeout', 20))
                 ->withToken($token)
                 ->acceptJson()
                 ->asJson()
@@ -233,7 +233,7 @@ class DteMhClient
 
     private function resolverAmbiente(?string $ambiente): string
     {
-        $amb = str_pad(trim((string) ($ambiente ?? config('dte.ambiente', '00'))), 2, '0', STR_PAD_LEFT);
+        $amb = str_pad(trim((string) ($ambiente ?? config('hacienda.ambiente', '00'))), 2, '0', STR_PAD_LEFT);
 
         if (! in_array($amb, ['00', '01'], true)) {
             throw new InvalidArgumentException("Ambiente MH inválido: '{$amb}'. Use '00' (pruebas) o '01' (producción).");
@@ -244,10 +244,10 @@ class DteMhClient
 
     private function baseUrl(string $ambiente): string
     {
-        $url = rtrim((string) config("dte.mh.urls.{$ambiente}", ''), '/');
+        $url = rtrim((string) config("hacienda.mh.urls.{$ambiente}", ''), '/');
 
         if ($url === '') {
-            throw new RuntimeException("No está configurada la URL de MH para el ambiente '{$ambiente}' en config/dte.php.");
+            throw new RuntimeException("No está configurada la URL de MH para el ambiente '{$ambiente}' en config/hacienda.php.");
         }
 
         return $url;
@@ -255,7 +255,7 @@ class DteMhClient
 
     private function calcularTtlSegundos(string $token): int
     {
-        $segmentos = explode('.', $token);  
+        $segmentos = explode('.', $token);
         if (count($segmentos) === 3) {
             $b64 = strtr($segmentos[1], '-_', '+/');
             $pad = strlen($b64) % 4;
@@ -270,6 +270,6 @@ class DteMhClient
             }
         }
 
-        return max(60, (int) config('dte.mh.token_ttl_segundos', 82800));
+        return max(60, (int) config('hacienda.mh.token_ttl_segundos', 82800));
     }
 }

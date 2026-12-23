@@ -11,18 +11,6 @@ use RuntimeException;
 
 class DteSchemaValidator
 {
-    /**
-     * Mapa de tipo de documento/evento hacia el archivo local en database/data/dte/schemas/.
-     */
-    private const SCHEMA_MAP = [
-        '01' => 'fe-f-v2.json',
-        '03' => 'fe-ccf-v4.json',
-        '05' => 'fe-nc-v4.json',
-        '14' => 'fe-fse-v2.json',
-        'invalidacion' => 'invalidacion-schema-v3.json',
-        'contingencia' => 'contingencia-schema-v4.json',
-    ];
-
     private Validator $validator;
     private ErrorFormatter $formatter;
     private string $schemasPath;
@@ -35,7 +23,14 @@ class DteSchemaValidator
         $this->validator = new Validator();
         $this->validator->setMaxErrors(50);
         $this->formatter = new ErrorFormatter();
-        $this->schemasPath = $schemasPath ?? database_path('data/dte/schemas');
+
+        $defaultPath = database_path('data/dte/schemas');
+        $configuredPath = config('hacienda.schemas_path', $defaultPath);
+        $resolvedPath = $schemasPath !== null && trim($schemasPath) !== ''
+            ? $schemasPath
+            : (is_string($configuredPath) && trim($configuredPath) !== '' ? $configuredPath : $defaultPath);
+
+        $this->schemasPath = rtrim(trim($resolvedPath), "\\/");
     }
 
     /**
@@ -102,21 +97,56 @@ class DteSchemaValidator
      */
     public function availableTypes(): array
     {
-        return array_keys(self::SCHEMA_MAP);
+        return array_map('strval', array_keys($this->schemaMap()));
+    }
+
+    /**
+     * Obtiene el mapa tipo => archivo desde config/hacienda.php (clave 'schemas').
+     *
+     * @return array<string, string>
+     */
+    private function schemaMap(): array
+    {
+        $schemas = config('hacienda.schemas', []);
+        if (! is_array($schemas)) {
+            return [];
+        }
+
+        $map = [];
+        foreach ($schemas as $tipo => $definicion) {
+            $key = strtolower(trim((string) $tipo));
+            if ($key === '' || ! is_array($definicion)) {
+                continue;
+            }
+
+            $archivo = trim((string) ($definicion['archivo'] ?? ''));
+            if ($archivo !== '') {
+                $map[$key] = $archivo;
+            }
+        }
+
+        return $map;
     }
 
     private function resolveSchemaFile(string $tipo): string
     {
         $key = strtolower(trim($tipo));
+        $map = $this->schemaMap();
 
-        if (! isset(self::SCHEMA_MAP[$key])) {
-            throw new InvalidArgumentException(
-                "Tipo de esquema DTE no soportado: '{$tipo}'. Permitidos: "
-                . implode(', ', array_keys(self::SCHEMA_MAP))
+        if ($map === []) {
+            throw new RuntimeException(
+                "No hay esquemas configurados en config/hacienda.php (clave 'schemas')."
             );
         }
 
-        return self::SCHEMA_MAP[$key];
+        if (! isset($map[$key])) {
+            throw new InvalidArgumentException(
+                "Tipo de esquema DTE no soportado o sin 'archivo' en config/hacienda.php: '{$tipo}'. Permitidos: "
+                . implode(', ', array_map('strval', array_keys($map)))
+            );
+        }
+
+        return $map[$key];
     }
 
     private function loadSchema(string $filename): object

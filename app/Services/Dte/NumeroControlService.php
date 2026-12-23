@@ -32,15 +32,15 @@ class NumeroControlService
             throw new InvalidArgumentException("Tipo DTE inválido para número de control: '{$tipo}'.");
         }
 
-        $amb = str_pad(trim((string) ($ambiente ?? config('dte.ambiente', '00'))), 2, '0', STR_PAD_LEFT);
+        $amb = str_pad(trim((string) ($ambiente ?? config('hacienda.ambiente', '00'))), 2, '0', STR_PAD_LEFT);
         if (! in_array($amb, ['00', '01'], true)) {
             throw new InvalidArgumentException("Ambiente inválido para número de control: '{$amb}'.");
         }
 
-        $tz = (string) config('dte.timezone', 'America/El_Salvador');
+        $tz = (string) config('hacienda.timezone', 'America/El_Salvador');
         $anio = $anioFiscal ?? (int) Carbon::now($tz)->format('Y');
-        $estable = strtoupper(trim((string) ($codEstable ?? config('dte.emisor.codEstable', 'M001'))));
-        $puntoVenta = strtoupper(trim((string) ($codPuntoVenta ?? config('dte.emisor.codPuntoVenta', 'P001'))));
+        $estable = strtoupper(trim((string) ($codEstable ?? config('hacienda.emisor.control_estable', 'M001'))));
+        $puntoVenta = strtoupper(trim((string) ($codPuntoVenta ?? config('hacienda.emisor.control_punto_venta', 'P001'))));
 
         $this->validarCodigosEstablecimiento($estable, $puntoVenta);
 
@@ -136,13 +136,13 @@ class NumeroControlService
     {
         if (preg_match('/^(M|B|S|P)\d{3}$/', $codEstable) !== 1) {
             throw new InvalidArgumentException(
-                "codEstable inválido: '{$codEstable}'. Debe seguir el patrón (M|B|S|P) + 3 dígitos, p. ej. M001."
+                "control_estable inválido: '{$codEstable}'. Debe seguir el patrón (M|B|S|P) + 3 dígitos, p. ej. M001."
             );
         }
 
         if (preg_match('/^P\d{3}$/', $codPuntoVenta) !== 1) {
             throw new InvalidArgumentException(
-                "codPuntoVenta inválido: '{$codPuntoVenta}'. Debe seguir el patrón P + 3 dígitos, p. ej. P001."
+                "control_punto_venta inválido: '{$codPuntoVenta}'. Debe seguir el patrón P + 3 dígitos, p. ej. P001."
             );
         }
     }

@@ -19,28 +19,35 @@ class DteSignerService
      */
     public function firmar(array $dteJson, ?string $nit = null, ?string $passwordPri = null): string
     {
-        $url = rtrim((string) config('dte.firmador.url', 'http://127.0.0.1:8113/firmardocumento/'), '/') . '/';
-        $nitLimpio = preg_replace('/\D+/', '', (string) ($nit ?? config('dte.emisor.nit', ''))) ?? '';
-        $clavePrivada = (string) ($passwordPri ?? config('dte.firmador.password_pri', ''));
+        $baseUrl = trim((string) config('hacienda.firmador.url', 'http://127.0.0.1:8113/firmardocumento/'));
+        if ($baseUrl === '') {
+            throw new InvalidArgumentException('Falta configurar MH_FIRMADOR_URL en .env para firmar el DTE.');
+        }
+
+        $url = rtrim($baseUrl, '/') . '/';
+        $nitLimpio = preg_replace('/\D+/', '', (string) ($nit ?? config('hacienda.emisor.nit', ''))) ?? '';
+
+        $clavePrivada = (string) ($passwordPri ?? config('hacienda.credenciales.password_pri', ''));
+
 
         if ($nitLimpio === '') {
             throw new InvalidArgumentException('No hay NIT del emisor configurado para firmar el DTE.');
         }
 
         if ($clavePrivada === '') {
-            throw new InvalidArgumentException('Falta configurar DTE_FIRMADOR_PASSWORD_PRI en .env para firmar el DTE.');
+            throw new InvalidArgumentException('Falta configurar MH_PASSWORD_PRI en .env para firmar el DTE.');
         }
 
         $payloadJson = json_encode([
             'nit' => $nitLimpio,
-            'activo' => (bool) config('dte.firmador.activo', true),
+            'activo' => (bool) config('hacienda.firmador.activo', true),
             'passwordPri' => $clavePrivada,
             'dteJson' => $dteJson,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         try {
-            $response = Http::connectTimeout((int) config('dte.firmador.connect_timeout', 5))
-                ->timeout((int) config('dte.firmador.timeout', 15))
+            $response = Http::connectTimeout((int) config('hacienda.firmador.connect_timeout', 5))
+                ->timeout((int) config('hacienda.firmador.timeout', 15))
                 ->acceptJson()
                 ->withBody($payloadJson, 'application/json')
                 ->post($url);
@@ -87,7 +94,7 @@ class DteSignerService
      */
     public function estaDisponible(float $timeoutSegundos = 1.5): bool
     {
-        $url = (string) config('dte.firmador.url', 'http://127.0.0.1:8113/firmardocumento/');
+        $url = (string) config('hacienda.firmador.url', 'http://127.0.0.1:8113/firmardocumento/');
         $parts = parse_url($url);
 
         if (! is_array($parts) || empty($parts['host'])) {

@@ -293,7 +293,7 @@ class DteEmisionService
     private function crearReservaDte(string $tipoDte, string $ambiente, array $extra): DteDocumento
     {
         return DB::transaction(function () use ($tipoDte, $ambiente, $extra): DteDocumento {
-            $tz = (string) config('dte.timezone', 'America/El_Salvador');
+            $tz = (string) config('hacienda.timezone', 'America/El_Salvador');
             $ahora = Carbon::now($tz);
             $anio = (int) $ahora->format('Y');
 
@@ -303,7 +303,7 @@ class DteEmisionService
                 anioFiscal: $anio,
             );
 
-            $version = (int) config("dte.versiones.{$tipoDte}", match ($tipoDte) {
+            $version = (int) config("hacienda.schemas.{$tipoDte}.version", match ($tipoDte) {
                 DteDocumento::TIPO_FACTURA, DteDocumento::TIPO_SUJETO_EXCLUIDO => 2,
                 default => 4,
             });
@@ -312,8 +312,8 @@ class DteEmisionService
                 'tipo_dte' => $tipoDte,
                 'version_esquema' => $version,
                 'ambiente' => $ambiente,
-                'modelo_facturacion' => 1, // 1 = Modelo previo
-                'tipo_transmision' => 1,   // 1 = Transmisión normal
+                'modelo_facturacion' => (int) config('hacienda.tipo_modelo_default', 1), // 1 = Modelo previo
+                'tipo_transmision' => (int) config('hacienda.tipo_operacion_default', 1), // 1 = Transmisión normal
                 'codigo_generacion' => DteDocumento::generarCodigoGeneracion(),
                 'numero_control' => $reserva['numero_control'],
                 'anio_fiscal' => $reserva['anio_fiscal'],
@@ -423,7 +423,7 @@ class DteEmisionService
 
     private function resolverAmbiente(?string $ambiente): string
     {
-        $amb = str_pad(trim((string) ($ambiente ?? config('dte.ambiente', '00'))), 2, '0', STR_PAD_LEFT);
+        $amb = str_pad(trim((string) ($ambiente ?? config('hacienda.ambiente', '00'))), 2, '0', STR_PAD_LEFT);
 
         if (! in_array($amb, ['00', '01'], true)) {
             throw new InvalidArgumentException("Ambiente DTE inválido: '{$amb}'. Use '00' o '01'.");
@@ -434,7 +434,7 @@ class DteEmisionService
 
     private function parsearFechaProcesamiento(?string $fh): Carbon
     {
-        $tz = (string) config('dte.timezone', 'America/El_Salvador');
+        $tz = (string) config('hacienda.timezone', 'America/El_Salvador');
 
         if ($fh !== null && trim($fh) !== '') {
             $limpio = trim($fh);

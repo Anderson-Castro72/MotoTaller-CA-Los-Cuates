@@ -60,8 +60,8 @@ class DteJsonBuilder
     {
         [$venta, $cliente, $detalles] = $this->cargarDatosVenta($dte);
 
-        $ivaTasa = (float) config('dte.iva_tasa', 0.13);
-        $uniMedidaDefault = (int) config('dte.uni_medida_default', 59);
+        $ivaTasa = (float) config('hacienda.iva_tasa', 0.13);
+        $uniMedidaDefault = (int) config('hacienda.uni_medida_default', 59);
 
         $cuerpoDocumento = [];
         $totalGravada = 0.0;
@@ -173,8 +173,8 @@ class DteJsonBuilder
     {
         [$venta, $cliente, $detalles] = $this->cargarDatosVenta($dte);
 
-        $ivaTasa = (float) config('dte.iva_tasa', 0.13);
-        $uniMedidaDefault = (int) config('dte.uni_medida_default', 59);
+        $ivaTasa = (float) config('hacienda.iva_tasa', 0.13);
+        $uniMedidaDefault = (int) config('hacienda.uni_medida_default', 59);
 
         $cuerpoDocumento = [];
         $totalGravada = 0.0;
@@ -297,8 +297,8 @@ class DteJsonBuilder
 
         [$ventaOrigen, $cliente, $detallesOrigen] = $this->cargarDatosVenta($dteOrigen);
 
-        $ivaTasa = (float) config('dte.iva_tasa', 0.13);
-        $uniMedidaDefault = (int) config('dte.uni_medida_default', 59);
+        $ivaTasa = (float) config('hacienda.iva_tasa', 0.13);
+        $uniMedidaDefault = (int) config('hacienda.uni_medida_default', 59);
         $numDocOrigen = strtoupper((string) $dteOrigen->codigo_generacion);
         $tipoDocOrigen = str_pad(trim((string) $dteOrigen->tipo_dte), 2, '0', STR_PAD_LEFT);
 
@@ -593,8 +593,8 @@ class DteJsonBuilder
      */
     private function construirIdentificacion(DteDocumento $dte, string $tipoDte, ?string $fusion = null): array
     {
-        $version = (int) config("dte.versiones.{$tipoDte}", $dte->version_esquema);
-        $ambiente = str_pad(trim((string) ($dte->ambiente ?: config('dte.ambiente', '00'))), 2, '0', STR_PAD_LEFT);
+        $version = (int) config("hacienda.schemas.{$tipoDte}.version", $dte->version_esquema);
+        $ambiente = str_pad(trim((string) ($dte->ambiente ?: config('hacienda.ambiente', '00'))), 2, '0', STR_PAD_LEFT);
         $tipoContingencia = $dte->tipo_contingencia !== null ? (int) $dte->tipo_contingencia : null;
 
         $identificacion = [
@@ -603,15 +603,13 @@ class DteJsonBuilder
             'tipoDte' => $tipoDte,
             'numeroControl' => trim((string) $dte->numero_control),
             'codigoGeneracion' => strtoupper(trim((string) $dte->codigo_generacion)),
-            'tipoModelo' => (int) ($dte->modelo_facturacion ?: 1),
-            'tipoOperacion' => (int) ($dte->tipo_transmision ?: 1),
+            'tipoModelo' => (int) ($dte->modelo_facturacion ?: config('hacienda.tipo_modelo_default', 1)),
+            'tipoOperacion' => (int) ($dte->tipo_transmision ?: config('hacienda.tipo_operacion_default', 1)),
             'tipoContingencia' => $tipoContingencia,
-            'motivoContin' => $tipoContingencia === 5
-                ? $this->limpiarTexto($dte->motivo_contingencia, 500)
-                : $this->limpiarTexto($dte->motivo_contingencia, 500),
+            'motivoContin' => $this->limpiarTexto($dte->motivo_contingencia, 500),
             'fecEmi' => $this->formatearFecha($dte->fecha_emision),
             'horEmi' => $this->formatearHora($dte->hora_emision),
-            'tipoMoneda' => 'USD',
+            'tipoMoneda' => strtoupper(trim((string) config('hacienda.tipo_moneda', 'USD'))),
         ];
 
         if ($tipoDte === '05') {
@@ -628,9 +626,11 @@ class DteJsonBuilder
      */
     private function construirEmisor(string $tipoDte): array
     {
-        $cfg = config('dte.emisor');
-        $codActividad = $this->limpiarTexto($cfg['codActividad'] ?? null, 6);
-        $descActividad = $this->resolverDescActividad($codActividad, $cfg['descActividad'] ?? null);
+        $cfg = config('hacienda.emisor', []);
+        $schemaCfg = config("hacienda.schemas.{$tipoDte}", []);
+
+        $codActividad = $this->limpiarTexto($cfg['cod_actividad'] ?? null, 6);
+        $descActividad = $this->resolverDescActividad($codActividad, $cfg['desc_actividad'] ?? null);
 
         $emisor = [
             'nit' => $this->soloDigitos($cfg['nit'] ?? null) ?? '',
@@ -640,9 +640,9 @@ class DteJsonBuilder
             'descActividad' => $descActividad ?? '',
         ];
 
-        // FSE (14) NO lleva nombreComercial.
-        if ($tipoDte !== '14') {
-            $emisor['nombreComercial'] = $this->limpiarTexto($cfg['nombreComercial'] ?? null, 150);
+        // FSE (14) NO lleva nombreComercial (controlado desde config/hacienda.php).
+        if (($schemaCfg['usa_nombre_comercial'] ?? ($tipoDte !== '14')) === true) {
+            $emisor['nombreComercial'] = $this->limpiarTexto($cfg['nombre_comercial'] ?? null, 150);
         }
 
         $emisor['direccion'] = [
@@ -655,11 +655,12 @@ class DteJsonBuilder
         $emisor['telefono'] = $this->limpiarTelefono($cfg['telefono'] ?? null) ?? '';
         $emisor['correo'] = $this->limpiarCorreo($cfg['correo'] ?? null) ?? '';
 
-        // NC (05) NO lleva codEstable ni codPuntoVenta.
-        if ($tipoDte !== '05') {
-            $emisor['codEstable'] = $this->limpiarTexto($cfg['codEstable'] ?? 'M001', 4);
-            $emisor['codPuntoVenta'] = $this->limpiarTexto($cfg['codPuntoVenta'] ?? 'P001', 4);
+        // NC (05) NO lleva codEstable ni codPuntoVenta (controlado desde config/hacienda.php).
+        if (($schemaCfg['usa_codigos_emisor'] ?? ($tipoDte !== '05')) === true) {
+            $emisor['codEstable'] = $this->limpiarTexto($cfg['cod_estable'] ?? null, 4);
+            $emisor['codPuntoVenta'] = $this->limpiarTexto($cfg['cod_punto_venta'] ?? null, 4);
         }
+
 
         return $emisor;
     }
@@ -852,7 +853,7 @@ class DteJsonBuilder
 
     private function resolverFormaPago(?string $metodoPago): string
     {
-        $mapa = config('dte.map_metodos_pago', []);
+        $mapa = config('hacienda.map_metodos_pago', []);
         $clave = mb_strtolower(trim((string) $metodoPago), 'UTF-8');
 
         return $mapa[$clave] ?? '01';
