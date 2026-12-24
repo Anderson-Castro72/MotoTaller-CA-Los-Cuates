@@ -171,6 +171,53 @@ class DteMhClient
         return $this->normalizarRespuesta($response->status(), $response->json(), $response->body());
     }
 
+        /**
+     * Envía un evento de invalidación firmado (JWS) al endpoint de MH (/fesv/anulardte).
+     * Reintenta una sola vez si MH devuelve HTTP 401 (token expirado/revocado).
+     *
+     * Nota: al habilitar credenciales, confirma en el Swagger oficial de MH si la versión 3
+     * mantiene exactamente las llaves { ambiente, idEnvio, version, documento }.
+     *
+     * @return array{
+     *     ok: bool,
+     *     http_status: int,
+     *     estado_mh: ?string,
+     *     sello_recepcion: ?string,
+     *     fh_procesamiento: ?string,
+     *     codigo_msg: ?string,
+     *     descripcion_msg: ?string,
+     *     observaciones: array<int, string>,
+     *     raw: array<string, mixed>|null
+     * }
+     */
+    public function enviarInvalidacion(
+        int $version,
+        string $jwsFirmado,
+        int $idEnvio = 1,
+        ?string $ambiente = null
+    ): array {
+        $amb = $this->resolverAmbiente($ambiente);
+        $url = $this->baseUrl($amb) . '/' . ltrim((string) config('hacienda.rutas.invalidacion', '/fesv/anulardte'), '/');
+
+        $payload = [
+            'ambiente' => $amb,
+            'idEnvio' => $idEnvio,
+            'version' => $version,
+            'documento' => trim($jwsFirmado),
+        ];
+
+        $token = $this->obtenerToken($amb);
+        $response = $this->postConToken($url, $token, $payload);
+
+        if ($response->status() === 401) {
+            $token = $this->obtenerToken($amb, forzarRenovacion: true);
+            $response = $this->postConToken($url, $token, $payload);
+        }
+
+        return $this->normalizarRespuesta($response->status(), $response->json(), $response->body());
+    }
+
+
     /**
      * @param  array<string, mixed>  $payload
      */
